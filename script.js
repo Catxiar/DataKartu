@@ -161,13 +161,19 @@
               if (input === entryPhone) validatePhoneNumber();
               stopScanner();
               input.focus();
-              showNotice("QR/Barcode berhasil dipindai. Periksa data sebelum menyimpan.", false);
+              showNotice("Barcode berhasil dipindai. Periksa data sebelum menyimpan.", false);
               return;
             }
-            if (error && ["NotFoundException", "ChecksumException", "FormatException"].indexOf(error.name) < 0) {
+            const errorKind = error && typeof error.getKind === "function"
+              ? error.getKind()
+              : error && error.name;
+            if (error && ["NotFoundException", "ChecksumException", "FormatException"].indexOf(errorKind) < 0) {
               scannerControls = controls;
               stopScanner();
-              showNotice("Barcode tidak dapat dipindai: " + error.message, true);
+              const errorDetails = error.message ||
+                (errorKind && errorKind.length > 3 ? errorKind : "Penyebab tidak diketahui.");
+              showNotice("Barcode tidak dapat dipindai: " +
+                errorDetails, true);
             }
           });
           if (requestId !== scannerGeneration || scanner.hidden) {
