@@ -5,11 +5,13 @@
       const chooseButton = document.getElementById("choose-file");
       const replaceButton = document.getElementById("replace-file");
       const dropZone = document.getElementById("drop-zone");
+      const fileActions = document.getElementById("file-actions");
       const notice = document.getElementById("notice");
       const noticeMessage = document.getElementById("notice-message");
       const noticeSpinner = document.getElementById("notice-spinner");
       const sheetSelect = document.getElementById("sheet-select");
       const searchInput = document.getElementById("search-input");
+      const searchButton = document.getElementById("search-button");
       const tableHead = document.getElementById("table-head");
       const tableBody = document.getElementById("table-body");
       const emptyState = document.getElementById("empty-state");
@@ -31,6 +33,7 @@
       const scanButton = document.getElementById("scan-barcode");
       const iccdScanButton = document.getElementById("scan-iccd-barcode");
       const stopScanButton = document.getElementById("stop-scan");
+      const createTemplateButton = document.getElementById("create-template");
       let workbook = null;
       let fileHandle = null;
       let rows = [];
@@ -41,6 +44,7 @@
       let pendingDeleteRecord = null;
       let deleteTrigger = null;
       let currentPage = 1;
+      let appliedSearchQuery = "";
       let cameraStream = null;
       let scannerControls = null;
       let barcodeReader = null;
@@ -232,7 +236,7 @@
       }
 
       function renderTable() {
-        const query = searchInput.value.trim().toLocaleLowerCase("id");
+        const query = appliedSearchQuery.toLocaleLowerCase("id");
         const editable = Boolean(fileHandle && /\.xlsx$/i.test(fileHandle.name) &&
           currentHeaders.length > 0 && getEntryColumns(currentHeaders).every(function (column) { return column >= 0; }));
         const filteredRows = rows.map(function (row, index) {
@@ -428,6 +432,9 @@
         if (!file) return;
         if (editingRecord) clearEditMode();
         fileHandle = null;
+        fileActions.hidden = false;
+        chooseButton.hidden = false;
+        replaceButton.hidden = true;
         saveEntryButton.disabled = true;
         if (!/\.(xlsx|xls|xlsm|xlsb|csv)$/i.test(file.name)) {
           showNotice("Format file tidak didukung. Pilih file .xlsx, .xls, atau .csv.", true);
@@ -449,12 +456,13 @@
             document.getElementById("file-name").textContent = file.name;
             document.getElementById("file-detail").textContent =
               (file.size / 1024).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " KB · " +
-              (handle ? "Izin edit diminta saat menyimpan" : typeof window.showOpenFilePicker === "function"
+              (handle ? "Data dapat disimpan langsung ke file asli" : typeof window.showOpenFilePicker === "function"
                 ? "Pratinjau saja; pilih .xlsx lewat tombol untuk mengedit file asli"
                 : "Pratinjau saja; browser ini tidak mendukung edit file langsung");
             document.getElementById("sheet-title").textContent = "Isi spreadsheet";
             fileHandle = handle || null;
             saveEntryButton.disabled = !fileHandle || !/\.xlsx$/i.test(file.name);
+            fileActions.hidden = true;
             chooseButton.hidden = true;
             replaceButton.hidden = false;
             sheetSelect.replaceChildren();
@@ -465,10 +473,11 @@
               sheetSelect.appendChild(option);
             });
             searchInput.value = "";
+            appliedSearchQuery = "";
             currentPage = 1;
             readSheet();
             showNotice(fileHandle
-              ? "File siap. Izin tulis akan diminta saat data ditambahkan ke file asli."
+              ? "File siap. Data baru dapat disimpan langsung ke file asli."
               : typeof window.showOpenFilePicker === "function"
                 ? "File dibuka untuk pratinjau. Pilih file .xlsx lewat tombol untuk memberi izin edit."
                 : "Browser ini tidak mendukung edit file langsung. Gunakan Chrome atau Edge untuk menyimpan ke file asli.", false);
@@ -479,6 +488,9 @@
             rowIndexes = [];
             currentHeaders = [];
             saveEntryButton.disabled = true;
+            fileActions.hidden = false;
+            chooseButton.hidden = false;
+            replaceButton.hidden = true;
             renderTable();
             showNotice(error.message || "File tidak dapat dibaca. Pastikan file Excel tidak rusak.", true);
           }
@@ -486,6 +498,9 @@
         reader.onerror = function () {
           fileHandle = null;
           saveEntryButton.disabled = true;
+          fileActions.hidden = false;
+          chooseButton.hidden = false;
+          replaceButton.hidden = true;
           showNotice("File gagal dibaca oleh browser. Coba pilih file lain.", true);
         };
         reader.readAsArrayBuffer(file);
@@ -511,6 +526,55 @@
           return;
         }
         fileInput.click();
+      }
+
+      async function createTemplate() {
+        if (typeof XLSX === "undefined") {
+          showNotice("Pustaka Excel tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.", true);
+          return;
+        }
+
+        createTemplateButton.disabled = true;
+        try {
+          const templateWorkbook = XLSX.utils.book_new();
+          const templateSheet = XLSX.utils.aoa_to_sheet([["Tanggal", "Nomor HP", "ICCD", "TAGING"]]);
+          templateSheet["!cols"] = [{ wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 14 }];
+          templateSheet["!autofilter"] = { ref: "A1:D1" };
+          XLSX.utils.book_append_sheet(templateWorkbook, templateSheet, "Data");
+
+          if (typeof window.showSaveFilePicker === "function") {
+            const handle = await window.showSaveFilePicker({
+              suggestedName: "Template.xlsx",
+              types: [{
+                description: "Excel Workbook",
+                accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] }
+              }]
+            });
+            await saveOriginalWorkbook(handle, templateWorkbook);
+            openFile(await handle.getFile(), handle);
+            return;
+          }
+
+          const output = XLSX.write(templateWorkbook, { bookType: "xlsx", type: "array" });
+          const blob = new Blob([output], {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          });
+          const url = URL.createObjectURL(blob);
+          const downloadLink = document.createElement("a");
+          downloadLink.href = url;
+          downloadLink.download = "Template Ruang Data.xlsx";
+          document.body.appendChild(downloadLink);
+          downloadLink.click();
+          downloadLink.remove();
+          window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+          showNotice("Template berhasil diunduh. Pilih file tersebut untuk mulai mengisi data.", false);
+        } catch (error) {
+          if (error.name !== "AbortError") {
+            showNotice("Template gagal dibuat: " + error.message, true);
+          }
+        } finally {
+          createTemplateButton.disabled = false;
+        }
       }
 
       async function loadOriginalSheetForWrite(record) {
@@ -712,6 +776,7 @@
 
       chooseButton.addEventListener("click", selectFile);
       replaceButton.addEventListener("click", selectFile);
+      createTemplateButton.addEventListener("click", createTemplate);
       tableBody.addEventListener("click", function (event) {
         const editButton = event.target.closest("[data-edit-row]");
         if (editButton) {
@@ -816,9 +881,17 @@
         currentPage = 1;
         readSheet();
       });
-      searchInput.addEventListener("input", function () {
+      function applySearch() {
+        appliedSearchQuery = searchInput.value.trim();
         currentPage = 1;
         renderTable();
+      }
+      searchButton.addEventListener("click", applySearch);
+      searchInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          applySearch();
+        }
       });
       document.getElementById("previous-page").addEventListener("click", function () {
         currentPage -= 1;

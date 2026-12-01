@@ -72,6 +72,9 @@
     .upload-copy h2 { margin: 0; font-size: 15px; }
     .upload-copy p { margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
     .actions { display: flex; align-items: center; gap: 12px; }
+    .file-actions { display: flex; min-width: 165px; flex-direction: column; align-items: stretch; gap: 8px; }
+    .file-actions button { width: 100%; }
+    .file-actions-divider { color: var(--muted); font-size: 12px; text-align: center; }
     .primary-button, .secondary-button {
       display: inline-flex;
       min-height: 42px;
@@ -228,6 +231,7 @@
     .data-title h2 { overflow: hidden; margin: 0; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
     .data-title p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
     .table-controls { display: flex; align-items: center; gap: 10px; }
+    .search-controls { display: flex; align-items: center; gap: 8px; }
     .select-wrap { position: relative; }
     select, .search-input {
       height: 38px;
@@ -239,7 +243,7 @@
       outline: none;
     }
     select { max-width: 190px; padding: 0 30px 0 11px; }
-    .search-wrap { position: relative; }
+    .search-wrap { position: relative; flex: 1; min-width: 0; }
     .search-wrap svg {
       position: absolute;
       top: 11px;
@@ -250,6 +254,8 @@
       pointer-events: none;
     }
     .search-input { width: 205px; padding: 0 12px 0 34px; }
+    .search-controls .search-input { width: 100%; }
+    .search-button { min-height: 38px; padding: 0 14px; }
     select:focus, .search-input:focus { border-color: #80b398; box-shadow: 0 0 0 3px rgb(35 122 82 / 10%); }
 
     .empty-state {
@@ -340,6 +346,7 @@
       .upload-card { padding: 20px; }
       .actions { width: 100%; }
       .actions button { flex: 1; }
+      .file-actions { flex: 1; width: 100%; }
       .entry-card { padding: 20px; }
       .entry-heading { align-items: flex-start; flex-direction: column; }
       .entry-grid { grid-template-columns: 1fr; }
@@ -348,7 +355,8 @@
       .delete-panel { padding: 20px; }
       .delete-actions { align-items: stretch; flex-direction: column-reverse; }
       .entry-actions button { width: 100%; }
-      .table-controls { width: 100%; }
+      .table-controls { width: 100%; align-items: stretch; flex-direction: column; }
+      .search-controls { width: 100%; }
       .select-wrap, select, .search-wrap, .search-input { width: 100%; max-width: none; }
       .table-scroll { max-height: 440px; }
     }

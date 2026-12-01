@@ -31,10 +31,14 @@
       </div>
       <div class="actions">
         <input id="file-input" type="file" accept=".xlsx,.xls,.csv,.xlsm,.xlsb">
-        <button class="primary-button" id="choose-file" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg>
-          Pilih file
-        </button>
+        <div class="file-actions" id="file-actions">
+          <button class="primary-button" id="choose-file" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg>
+            Pilih file
+          </button>
+          <span class="file-actions-divider">atau</span>
+          <button class="secondary-button" id="create-template" type="button">Buat template baru</button>
+        </div>
         <button class="secondary-button" id="replace-file" type="button" hidden>Ganti file</button>
       </div>
     </section>
@@ -112,10 +116,13 @@
           <div class="select-wrap">
             <select id="sheet-select" aria-label="Pilih sheet"></select>
           </div>
-          <label class="search-wrap">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8.8" cy="8.8" r="5.8"/><path d="m13.2 13.2 4 4"/></svg>
-            <input class="search-input" id="search-input" type="search" placeholder="Cari di sheet ini..." aria-label="Cari data">
-          </label>
+          <div class="search-controls">
+            <label class="search-wrap">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8.8" cy="8.8" r="5.8"/><path d="m13.2 13.2 4 4"/></svg>
+              <input class="search-input" id="search-input" type="search" placeholder="Cari di sheet ini..." aria-label="Cari data">
+            </label>
+            <button class="secondary-button search-button" id="search-button" type="button">Cari</button>
+          </div>
         </div>
       </div>
 
