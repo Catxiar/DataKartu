@@ -61,14 +61,17 @@
           </div>
           <div class="field">
             <label for="entry-phone">Nomor HP *</label>
-            <div class="phone-input">
+            <div class="input-with-scan">
               <input id="entry-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" minlength="7" maxlength="20" title="Masukkan 7–20 karakter angka atau format nomor telepon yang valid." required>
               <button class="scan-button" id="scan-barcode" type="button">Scan barcode</button>
             </div>
           </div>
           <div class="field">
             <label for="entry-iccd">ICCD *</label>
-            <input id="entry-iccd" name="iccd" type="text" inputmode="numeric" autocomplete="off" required>
+            <div class="input-with-scan">
+              <input id="entry-iccd" name="iccd" type="text" inputmode="numeric" autocomplete="off" required>
+              <button class="scan-button" id="scan-iccd-barcode" type="button">Scan barcode</button>
+            </div>
           </div>
           <div class="field">
             <label for="entry-tagging">TAGING (opsional)</label>
@@ -84,7 +87,7 @@
             <div class="scanner-heading">
               <div>
                 <h3 id="scanner-title">Scan barcode</h3>
-                <p>Arahkan barcode ke kamera untuk mengisi Nomor HP.</p>
+                <p>Arahkan barcode ke kamera untuk mengisi Nomor HP atau ICCD.</p>
               </div>
             </div>
             <video id="scanner-video" playsinline muted tabindex="0" role="button" aria-label="Ketuk area kamera untuk fokus otomatis dan memindai barcode"></video>

@@ -152,8 +152,8 @@
       font-size: 13px;
     }
     .field input:focus, .field select:focus { outline: none; border-color: #80b398; box-shadow: 0 0 0 3px rgb(35 122 82 / 10%); }
-    .phone-input { display: flex; gap: 8px; }
-    .phone-input input { min-width: 0; flex: 1; }
+    .input-with-scan { display: flex; gap: 8px; }
+    .input-with-scan input { min-width: 0; flex: 1; }
     .scan-button { padding: 0 12px; color: #435149; background: white; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; font-weight: 700; }
     .scan-button:hover { background: #f7f9f7; }
     body.camera-open { overflow: hidden; }

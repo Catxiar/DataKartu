@@ -29,6 +29,7 @@
       const scanner = document.getElementById("scanner");
       const scannerVideo = document.getElementById("scanner-video");
       const scanButton = document.getElementById("scan-barcode");
+      const iccdScanButton = document.getElementById("scan-iccd-barcode");
       const stopScanButton = document.getElementById("stop-scan");
       let workbook = null;
       let fileHandle = null;
@@ -44,6 +45,7 @@
       let scanFrame = null;
       let barcodeDetector = null;
       let activeScanInput = null;
+      let activeScanButton = null;
 
       function todayAsInputValue() {
         const today = new Date();
@@ -76,7 +78,9 @@
         scanner.hidden = true;
         document.body.classList.remove("camera-open");
         activeScanInput = null;
-        if (shouldRestoreFocus) scanButton.focus();
+        const buttonToRestoreFocus = activeScanButton;
+        activeScanButton = null;
+        if (shouldRestoreFocus && buttonToRestoreFocus) buttonToRestoreFocus.focus();
       }
 
       function validatePhoneNumber() {
@@ -132,7 +136,7 @@
         if (cameraStream) scanFrame = requestAnimationFrame(scanNextFrame);
       }
 
-      async function startScanner(targetInput) {
+      async function startScanner(targetInput, triggerButton) {
         if (cameraStream) stopScanner();
         if (!("BarcodeDetector" in window)) {
           showNotice("Pemindaian QR/Barcode tidak didukung browser ini. Masukkan data secara manual.", true);
@@ -149,6 +153,7 @@
             return;
           }
           activeScanInput = targetInput;
+          activeScanButton = triggerButton;
           barcodeDetector = new window.BarcodeDetector({ formats: formats });
           cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
           scannerVideo.srcObject = cameraStream;
@@ -756,7 +761,8 @@
           renderTable();
         }
       });
-      scanButton.addEventListener("click", function () { startScanner(entryPhone); });
+      scanButton.addEventListener("click", function () { startScanner(entryPhone, scanButton); });
+      iccdScanButton.addEventListener("click", function () { startScanner(entryIccd, iccdScanButton); });
       scannerVideo.addEventListener("click", focusScannerCamera);
       scannerVideo.addEventListener("keydown", function (event) {
         if (event.key === "Enter" || event.key === " ") {
