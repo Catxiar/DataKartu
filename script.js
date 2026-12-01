@@ -135,7 +135,10 @@
           const Reader = targetInput === entryIccd
             ? window.ZXingBrowser.BrowserMultiFormatOneDReader
             : window.ZXingBrowser.BrowserMultiFormatReader;
-          barcodeReader = new Reader();
+          const readerOptions = targetInput === entryIccd
+            ? { delayBetweenScanAttempts: 100, delayBetweenScanSuccess: 100 }
+            : undefined;
+          barcodeReader = new Reader(undefined, readerOptions);
           const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
           if (requestId !== scannerGeneration) {
             stream.getTracks().forEach(function (track) { track.stop(); });
