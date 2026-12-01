@@ -42,10 +42,11 @@
       let deleteTrigger = null;
       let currentPage = 1;
       let cameraStream = null;
-      let scanFrame = null;
-      let barcodeDetector = null;
+      let scannerControls = null;
+      let barcodeReader = null;
       let activeScanInput = null;
       let activeScanButton = null;
+      let scannerGeneration = 0;
 
       function todayAsInputValue() {
         const today = new Date();
@@ -65,9 +66,10 @@
 
       function stopScanner() {
         const shouldRestoreFocus = !scanner.hidden;
-        if (scanFrame !== null) {
-          cancelAnimationFrame(scanFrame);
-          scanFrame = null;
+        scannerGeneration += 1;
+        if (scannerControls) {
+          scannerControls.stop();
+          scannerControls = null;
         }
         if (cameraStream) {
           cameraStream.getTracks().forEach(function (track) { track.stop(); });
@@ -77,6 +79,7 @@
         scannerVideo.srcObject = null;
         scanner.hidden = true;
         document.body.classList.remove("camera-open");
+        barcodeReader = null;
         activeScanInput = null;
         const buttonToRestoreFocus = activeScanButton;
         activeScanButton = null;
@@ -114,32 +117,12 @@
         }
       }
 
-      async function scanNextFrame() {
-        if (!cameraStream || !barcodeDetector) return;
-        try {
-          const results = await barcodeDetector.detect(scannerVideo);
-          if (results.length > 0) {
-            const targetInput = activeScanInput;
-            if (!targetInput) return;
-            targetInput.value = results[0].rawValue;
-            if (targetInput === entryPhone) validatePhoneNumber();
-            stopScanner();
-            targetInput.focus();
-            showNotice("QR/Barcode berhasil dipindai. Periksa data sebelum menyimpan.", false);
-            return;
-          }
-        } catch (error) {
-          stopScanner();
-          showNotice("Barcode tidak dapat dipindai: " + error.message, true);
-          return;
-        }
-        if (cameraStream) scanFrame = requestAnimationFrame(scanNextFrame);
-      }
-
       async function startScanner(targetInput, triggerButton) {
         if (cameraStream) stopScanner();
-        if (!("BarcodeDetector" in window)) {
-          showNotice("Pemindaian QR/Barcode tidak didukung browser ini. Masukkan data secara manual.", true);
+        const requestId = ++scannerGeneration;
+        if (!window.ZXingBrowser || !window.ZXingBrowser.BrowserMultiFormatOneDReader ||
+            !window.ZXingBrowser.BrowserMultiFormatReader) {
+          showNotice("Pemindai barcode tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.", true);
           return;
         }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -147,23 +130,53 @@
           return;
         }
         try {
-          const formats = await window.BarcodeDetector.getSupportedFormats();
-          if (formats.length === 0) {
-            showNotice("Browser tidak mendukung format QR/Barcode. Masukkan data secara manual.", true);
-            return;
-          }
           activeScanInput = targetInput;
           activeScanButton = triggerButton;
-          barcodeDetector = new window.BarcodeDetector({ formats: formats });
-          cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+          const Reader = targetInput === entryIccd
+            ? window.ZXingBrowser.BrowserMultiFormatOneDReader
+            : window.ZXingBrowser.BrowserMultiFormatReader;
+          barcodeReader = new Reader();
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+          if (requestId !== scannerGeneration) {
+            stream.getTracks().forEach(function (track) { track.stop(); });
+            return;
+          }
+          cameraStream = stream;
           scannerVideo.srcObject = cameraStream;
           scanner.hidden = false;
           document.body.classList.add("camera-open");
           await scannerVideo.play();
           stopScanButton.focus();
-          showNotice("Arahkan kamera ke QR/Barcode.", false);
-          scanNextFrame();
+          showNotice(targetInput === entryIccd
+            ? "Arahkan barcode satu dimensi ke kamera."
+            : "Arahkan QR/Barcode ke kamera.", false);
+          const reader = barcodeReader;
+          const controls = await reader.decodeFromStream(cameraStream, scannerVideo, function (result, error, controls) {
+            if (requestId !== scannerGeneration) return;
+            if (result) {
+              scannerControls = controls;
+              const input = activeScanInput;
+              if (!input) return;
+              input.value = result.getText();
+              if (input === entryPhone) validatePhoneNumber();
+              stopScanner();
+              input.focus();
+              showNotice("QR/Barcode berhasil dipindai. Periksa data sebelum menyimpan.", false);
+              return;
+            }
+            if (error && ["NotFoundException", "ChecksumException", "FormatException"].indexOf(error.name) < 0) {
+              scannerControls = controls;
+              stopScanner();
+              showNotice("Barcode tidak dapat dipindai: " + error.message, true);
+            }
+          });
+          if (requestId !== scannerGeneration || scanner.hidden) {
+            controls.stop();
+            return;
+          }
+          scannerControls = controls;
         } catch (error) {
+          if (requestId !== scannerGeneration) return;
           stopScanner();
           showNotice(error.name === "NotAllowedError" || error.name === "PermissionDeniedError"
             ? "Akses kamera ditolak. Izinkan kamera pada pengaturan situs di browser, lalu coba lagi."
