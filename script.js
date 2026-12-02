@@ -30,6 +30,7 @@
       const confirmDeleteButton = document.getElementById("confirm-delete");
       const scanner = document.getElementById("scanner");
       const scannerVideo = document.getElementById("scanner-video");
+      const scannerTorchButton = document.getElementById("scanner-torch");
       const scanButton = document.getElementById("scan-barcode");
       const iccdScanButton = document.getElementById("scan-iccd-barcode");
       const stopScanButton = document.getElementById("stop-scan");
@@ -51,6 +52,9 @@
       let activeScanInput = null;
       let activeScanButton = null;
       let scannerGeneration = 0;
+      let scannerFocusInterval = null;
+      let scannerFocusRequestPending = false;
+      let scannerTorchEnabled = false;
 
       function todayAsInputValue() {
         const today = new Date();
@@ -71,6 +75,11 @@
       function stopScanner() {
         const shouldRestoreFocus = !scanner.hidden;
         scannerGeneration += 1;
+        if (scannerFocusInterval) {
+          clearInterval(scannerFocusInterval);
+          scannerFocusInterval = null;
+        }
+        scannerFocusRequestPending = false;
         if (scannerControls) {
           scannerControls.stop();
           scannerControls = null;
@@ -84,6 +93,10 @@
         scanner.hidden = true;
         document.body.classList.remove("camera-open");
         barcodeReader = null;
+        scannerTorchEnabled = false;
+        scannerTorchButton.setAttribute("aria-pressed", "false");
+        scannerTorchButton.disabled = true;
+        scannerTorchButton.querySelector("span").textContent = "Senter tidak tersedia";
         activeScanInput = null;
         const buttonToRestoreFocus = activeScanButton;
         activeScanButton = null;
@@ -97,10 +110,59 @@
           : "");
       }
 
-      async function focusScannerCamera() {
+      function configureScannerTorch() {
+        const videoTrack = cameraStream && cameraStream.getVideoTracks()[0];
+        const capabilities = videoTrack && typeof videoTrack.getCapabilities === "function"
+          ? videoTrack.getCapabilities()
+          : {};
+        scannerTorchEnabled = false;
+        scannerTorchButton.setAttribute("aria-pressed", "false");
+        scannerTorchButton.disabled = !capabilities.torch;
+        scannerTorchButton.querySelector("span").textContent = capabilities.torch
+          ? "Senter mati"
+          : "Senter tidak tersedia";
+      }
+
+      async function toggleScannerTorch() {
         const videoTrack = cameraStream && cameraStream.getVideoTracks()[0];
         if (!videoTrack || typeof videoTrack.applyConstraints !== "function") {
-          showNotice("Fokus kamera tidak dapat diatur pada perangkat ini.", true);
+          showNotice("Senter kamera tidak dapat diatur pada perangkat ini.", true);
+          return;
+        }
+        const enabled = !scannerTorchEnabled;
+        try {
+          await videoTrack.applyConstraints({ advanced: [{ torch: enabled }] });
+          scannerTorchEnabled = enabled;
+          scannerTorchButton.setAttribute("aria-pressed", String(enabled));
+          scannerTorchButton.querySelector("span").textContent = enabled ? "Senter hidup" : "Senter mati";
+        } catch (error) {
+          showNotice("Senter kamera tidak dapat " + (enabled ? "dinyalakan" : "dimatikan") +
+            ": " + error.message, true);
+        }
+      }
+
+      async function requestScannerAutofocus(videoTrack, requestId) {
+        if (scannerFocusRequestPending || requestId !== scannerGeneration) return;
+        scannerFocusRequestPending = true;
+        try {
+          await videoTrack.applyConstraints({ advanced: [{ focusMode: "single-shot" }] });
+        } catch (error) {
+          if (requestId === scannerGeneration) {
+            if (scannerFocusInterval) {
+              clearInterval(scannerFocusInterval);
+              scannerFocusInterval = null;
+            }
+            showNotice("Autofokus berkala gagal: " + error.message, true);
+          }
+        } finally {
+          scannerFocusRequestPending = false;
+        }
+      }
+
+      function startScannerAutofocus(requestId, targetInput) {
+        const videoTrack = cameraStream && cameraStream.getVideoTracks()[0];
+        if (!videoTrack || typeof videoTrack.applyConstraints !== "function") {
+          showNotice("Fokus otomatis berkala tidak dapat diatur pada perangkat ini.", true);
           return;
         }
         const capabilities = typeof videoTrack.getCapabilities === "function"
@@ -109,16 +171,18 @@
         const focusModes = capabilities.focusMode || [];
         if (!focusModes.includes("single-shot")) {
           showNotice(focusModes.includes("continuous")
-            ? "Kamera memakai fokus otomatis berkelanjutan; fokus titik tidak didukung perangkat ini."
-            : "Fokus otomatis saat diketuk tidak didukung perangkat ini.", true);
+            ? "Kamera memakai fokus otomatis berkelanjutan; fokus berkala tidak didukung perangkat ini."
+            : "Fokus otomatis berkala tidak didukung perangkat ini.", true);
           return;
         }
-        try {
-          await videoTrack.applyConstraints({ advanced: [{ focusMode: "single-shot" }] });
-          showNotice("Fokus otomatis dijalankan. Arahkan kamera ke barcode.", false);
-        } catch (error) {
-          showNotice("Fokus otomatis gagal: " + error.message, true);
-        }
+        const scanHint = targetInput === entryIccd
+          ? "Arahkan barcode satu dimensi."
+          : "Arahkan QR/Barcode.";
+        showNotice(scanHint + " Fokus otomatis dicoba setiap 2 detik.", false);
+        requestScannerAutofocus(videoTrack, requestId);
+        scannerFocusInterval = setInterval(function () {
+          requestScannerAutofocus(videoTrack, requestId);
+        }, 2000);
       }
 
       async function startScanner(targetInput, triggerButton) {
@@ -150,13 +214,12 @@
           }
           cameraStream = stream;
           scannerVideo.srcObject = cameraStream;
+          configureScannerTorch();
           scanner.hidden = false;
           document.body.classList.add("camera-open");
           await scannerVideo.play();
           stopScanButton.focus();
-          showNotice(targetInput === entryIccd
-            ? "Arahkan barcode satu dimensi ke kamera."
-            : "Arahkan QR/Barcode ke kamera.", false);
+          startScannerAutofocus(requestId, targetInput);
           const reader = barcodeReader;
           const controls = await reader.decodeFromStream(cameraStream, scannerVideo, function (result, error, controls) {
             if (requestId !== scannerGeneration) return;
@@ -850,13 +913,7 @@
       });
       scanButton.addEventListener("click", function () { startScanner(entryPhone, scanButton); });
       iccdScanButton.addEventListener("click", function () { startScanner(entryIccd, iccdScanButton); });
-      scannerVideo.addEventListener("click", focusScannerCamera);
-      scannerVideo.addEventListener("keydown", function (event) {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          focusScannerCamera();
-        }
-      });
+      scannerTorchButton.addEventListener("click", toggleScannerTorch);
       scanner.addEventListener("click", function (event) {
         if (event.target === scanner) {
           stopScanner();

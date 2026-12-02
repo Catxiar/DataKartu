@@ -93,9 +93,13 @@
                 <h3 id="scanner-title">Scan barcode</h3>
                 <p>Arahkan barcode ke kamera untuk mengisi Nomor HP atau ICCD.</p>
               </div>
+              <button class="secondary-button scanner-torch" id="scanner-torch" type="button" aria-pressed="false" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l2 5-2 2v8l-3 3-3-3v-8L7 8l2-5Z"/><path d="M9 8h6"/></svg>
+                <span>Senter tidak tersedia</span>
+              </button>
             </div>
-            <video id="scanner-video" playsinline muted tabindex="0" role="button" aria-label="Ketuk area kamera untuk fokus otomatis dan memindai barcode"></video>
-            <p class="scanner-hint">Ketuk area kamera untuk mencoba fokus otomatis.</p>
+            <video id="scanner-video" playsinline muted aria-label="Tampilan kamera untuk memindai barcode"></video>
+            <p class="scanner-hint">Fokus otomatis dicoba setiap 2 detik.</p>
             <button class="secondary-button scanner-close" id="stop-scan" type="button">Tutup kamera</button>
           </div>
         </div>

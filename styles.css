@@ -181,8 +181,10 @@
     .scanner-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
     .scanner-heading h3 { margin: 0; font-size: 16px; }
     .scanner-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
-    .scanner video { display: block; width: 100%; max-height: min(62vh, 500px); aspect-ratio: 4 / 3; object-fit: cover; background: #17231d; border-radius: 10px; cursor: pointer; touch-action: manipulation; }
-    .scanner video:focus-visible { outline: 3px solid #80b398; outline-offset: 3px; }
+    .scanner-torch { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; padding: 8px 10px; font-size: 12px; }
+    .scanner-torch svg { width: 16px; height: 16px; }
+    .scanner-torch:disabled { cursor: not-allowed; opacity: .6; }
+    .scanner video { display: block; width: 100%; max-height: min(62vh, 500px); aspect-ratio: 4 / 3; object-fit: cover; background: #17231d; border-radius: 10px; }
     .scanner-hint { margin: 10px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
     .scanner-close { margin-top: 16px; }
     body.delete-dialog-open { overflow: hidden; }
