@@ -91,7 +91,7 @@
             <div class="scanner-heading">
               <div>
                 <h3 id="scanner-title">Scan barcode</h3>
-                <p>Arahkan barcode ke kamera untuk mengisi Nomor HP atau ICCD.</p>
+                <p id="scanner-description">Arahkan barcode ke kamera untuk mengisi kolom yang dipilih.</p>
               </div>
               <div class="scanner-tools">
                 <button class="secondary-button scanner-tool" id="scanner-switch" type="button" title="Ganti kamera">Ganti kamera</button>
@@ -182,7 +182,9 @@
     </div>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
   <script src="https://unpkg.com/@zxing/browser@0.2.1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

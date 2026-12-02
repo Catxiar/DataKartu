@@ -35,6 +35,7 @@
       const scannerZoom = document.getElementById("scanner-zoom");
       const scannerZoomWrap = document.getElementById("scanner-zoom-wrap");
       const scanStatus = document.getElementById("scan-status");
+      const scannerDescription = document.getElementById("scanner-description");
       const scanButton = document.getElementById("scan-barcode");
       const iccdScanButton = document.getElementById("scan-iccd-barcode");
       const stopScanButton = document.getElementById("stop-scan");
@@ -83,6 +84,10 @@
         if (nativeScannerFrame) {
           window.cancelAnimationFrame(nativeScannerFrame);
           nativeScannerFrame = null;
+        }
+        if (wasmScannerFrame) {
+          window.clearTimeout(wasmScannerFrame);
+          wasmScannerFrame = null;
         }
         if (scannerFocusInterval) {
           clearInterval(scannerFocusInterval);
@@ -180,13 +185,56 @@
       }
 
       let nativeScannerFrame = null;
+      let wasmScannerFrame = null;
+      let wasmCanvas = null;
+      function getScannerFormats() {
+        const nativeFormats = activeScanInput === entryIccd
+          ? ["ean_8", "ean_13", "upc_a", "upc_e", "code_128", "code_93", "code_39", "codabar", "itf"]
+          : ["qr_code", "pdf417", "data_matrix"];
+
+        let zxingFormats = [];
+        let hints = null;
+        if (window.ZXing) {
+          hints = new Map();
+          const BarcodeFormat = window.ZXing.BarcodeFormat;
+          const DecodeHintType = window.ZXing.DecodeHintType;
+          zxingFormats = activeScanInput === entryIccd
+            ? [
+                BarcodeFormat.EAN_8,
+                BarcodeFormat.EAN_13,
+                BarcodeFormat.UPC_A,
+                BarcodeFormat.UPC_E,
+                BarcodeFormat.CODE_128,
+                BarcodeFormat.CODE_93,
+                BarcodeFormat.CODE_39,
+                BarcodeFormat.CODABAR,
+                BarcodeFormat.ITF
+              ]
+            : [
+                BarcodeFormat.QR_CODE,
+                BarcodeFormat.PDF_417,
+                BarcodeFormat.DATA_MATRIX
+              ];
+          hints.set(DecodeHintType.POSSIBLE_FORMATS, zxingFormats);
+          hints.set(DecodeHintType.TRY_HARDER, true);
+          hints.set(DecodeHintType.ENABLE_CODE_39_EXTENDED_MODE, true);
+        }
+        return { nativeFormats: nativeFormats, zxingFormats: zxingFormats, hints: hints };
+      }
+
       async function startNativeBarcodeDetection(requestId) {
         if (!("BarcodeDetector" in window)) return false;
         try {
-          const formats = activeScanInput === entryIccd
-            ? ["code_128", "code_39", "ean_13", "ean_8", "upc_a", "upc_e", "itf"]
-            : ["qr_code", "code_128", "code_39", "ean_13", "ean_8", "upc_a", "upc_e", "itf", "pdf417", "aztec", "data_matrix"];
-          const detector = new window.BarcodeDetector({ formats: formats });
+          const scannerFormats = getScannerFormats();
+          let supportedFormats = scannerFormats.nativeFormats;
+          if (typeof window.BarcodeDetector.getSupportedFormats === "function") {
+            const availableFormats = await window.BarcodeDetector.getSupportedFormats();
+            supportedFormats = scannerFormats.nativeFormats.filter(function (format) {
+              return availableFormats.includes(format);
+            });
+          }
+          if (!supportedFormats.length) return false;
+          const detector = new window.BarcodeDetector({ formats: supportedFormats });
           const detectLoop = async function () {
             if (requestId !== scannerGeneration || scanner.hidden) return;
             try {
@@ -208,6 +256,51 @@
         } catch (error) {
           return false;
         }
+      }
+
+      async function startWasmBarcodeDetection(requestId) {
+        if (!window.ZXingWASM || typeof window.ZXingWASM.readBarcodes !== "function") return false;
+        wasmCanvas = wasmCanvas || document.createElement("canvas");
+        const context = wasmCanvas.getContext("2d", { willReadFrequently: true });
+        if (!context) return false;
+
+        const scanLoop = async function () {
+          if (requestId !== scannerGeneration || scanner.hidden) return;
+          if (scannerVideo.readyState < 2) {
+            wasmScannerFrame = window.setTimeout(scanLoop, 180);
+            return;
+          }
+          try {
+            const width = scannerVideo.videoWidth;
+            const height = scannerVideo.videoHeight;
+            if (!width || !height) {
+              wasmScannerFrame = window.setTimeout(scanLoop, 180);
+              return;
+            }
+            if (wasmCanvas.width !== width) wasmCanvas.width = width;
+            if (wasmCanvas.height !== height) wasmCanvas.height = height;
+            context.drawImage(scannerVideo, 0, 0, width, height);
+            const imageData = context.getImageData(0, 0, width, height);
+            const formats = activeScanInput === entryIccd
+              ? ["EAN-8", "EAN-13", "UPC-A", "UPC-E", "Code128", "Code93", "Code39", "Code39Ext", "Codabar", "ITF"]
+              : ["QRCode", "PDF417", "DataMatrix"];
+            const results = await window.ZXingWASM.readBarcodes(imageData, {
+              formats: formats,
+              tryHarder: true,
+              maxNumberOfSymbols: 1
+            });
+            if (results.length) {
+              completeScannerResult(results[0].text);
+              return;
+            }
+          } catch (error) {
+            scanStatus.textContent = "Deteksi cepat aktif";
+          }
+          wasmScannerFrame = window.setTimeout(scanLoop, 180);
+        };
+        wasmScannerFrame = window.setTimeout(scanLoop, 300);
+        scanStatus.textContent = "Deteksi cepat aktif";
+        return true;
       }
 
       async function toggleScannerTorch() {
@@ -296,6 +389,9 @@
         try {
           activeScanInput = targetInput;
           activeScanButton = triggerButton;
+          scannerDescription.textContent = targetInput === entryIccd
+            ? "ICCD — 1D: EAN-8/13, UPC-A/E, Code 128/93/39 (Extended), Codabar dan Industrial/ITF-25."
+            : "Nomor HP — 2D: QR Code, PDF417 atau Data Matrix.";
           scanStatus.textContent = "Memuat kamera...";
           scanStatus.classList.remove("success");
           const stream = await navigator.mediaDevices.getUserMedia({
@@ -325,6 +421,7 @@
           window.setTimeout(configureScannerTorch, 1000);
           startScannerAutofocus(requestId, targetInput);
           if (await startNativeBarcodeDetection(requestId)) return;
+          if (await startWasmBarcodeDetection(requestId)) return;
           if (!window.ZXingBrowser || !window.ZXingBrowser.BrowserMultiFormatOneDReader ||
               !window.ZXingBrowser.BrowserMultiFormatReader) {
             stopScanner();
@@ -335,9 +432,12 @@
             ? window.ZXingBrowser.BrowserMultiFormatOneDReader
             : window.ZXingBrowser.BrowserMultiFormatReader;
           const readerOptions = targetInput === entryIccd
-            ? { delayBetweenScanAttempts: 100, delayBetweenScanSuccess: 100 }
-            : undefined;
-          barcodeReader = new Reader(undefined, readerOptions);
+            ? { delayBetweenScanAttempts: 60, delayBetweenScanSuccess: 100 }
+            : { delayBetweenScanAttempts: 60, delayBetweenScanSuccess: 100 };
+          const scannerFormats = getScannerFormats();
+          barcodeReader = scannerFormats.hints
+            ? new Reader(scannerFormats.hints, readerOptions)
+            : new Reader(undefined, readerOptions);
           const reader = barcodeReader;
           const controls = await reader.decodeFromStream(cameraStream, scannerVideo, function (result, error, controls) {
             if (requestId !== scannerGeneration) return;
