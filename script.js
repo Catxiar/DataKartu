@@ -31,6 +31,10 @@
       const scanner = document.getElementById("scanner");
       const scannerVideo = document.getElementById("scanner-video");
       const scannerTorchButton = document.getElementById("scanner-torch");
+      const scannerSwitchButton = document.getElementById("scanner-switch");
+      const scannerZoom = document.getElementById("scanner-zoom");
+      const scannerZoomWrap = document.getElementById("scanner-zoom-wrap");
+      const scanStatus = document.getElementById("scan-status");
       const scanButton = document.getElementById("scan-barcode");
       const iccdScanButton = document.getElementById("scan-iccd-barcode");
       const stopScanButton = document.getElementById("stop-scan");
@@ -55,6 +59,7 @@
       let scannerFocusInterval = null;
       let scannerFocusRequestPending = false;
       let scannerTorchEnabled = false;
+      let scannerFacingMode = "environment";
 
       function todayAsInputValue() {
         const today = new Date();
@@ -75,6 +80,10 @@
       function stopScanner() {
         const shouldRestoreFocus = !scanner.hidden;
         scannerGeneration += 1;
+        if (nativeScannerFrame) {
+          window.cancelAnimationFrame(nativeScannerFrame);
+          nativeScannerFrame = null;
+        }
         if (scannerFocusInterval) {
           clearInterval(scannerFocusInterval);
           scannerFocusInterval = null;
@@ -93,9 +102,8 @@
         scanner.hidden = true;
         document.body.classList.remove("camera-open");
         barcodeReader = null;
-        if (!scannerTorchEnabled) {
-          scannerTorchButton.setAttribute("aria-pressed", "false");
-        }
+        scannerTorchEnabled = false;
+        scannerTorchButton.setAttribute("aria-pressed", "false");
         scannerTorchButton.disabled = true;
         scannerTorchButton.querySelector("span").textContent = "Senter tidak tersedia";
         activeScanInput = null;
@@ -135,6 +143,73 @@
           : scannerTorchEnabled ? "Senter hidup" : "Senter mati";
       }
 
+      function configureScannerZoom() {
+        const videoTrack = cameraStream && cameraStream.getVideoTracks()[0];
+        if (!videoTrack || typeof videoTrack.getCapabilities !== "function") {
+          scannerZoomWrap.hidden = true;
+          return;
+        }
+        let capabilities = {};
+        try {
+          capabilities = videoTrack.getCapabilities();
+        } catch (error) {
+          capabilities = {};
+        }
+        if (!capabilities.zoom) {
+          scannerZoomWrap.hidden = true;
+          return;
+        }
+        scannerZoom.min = String(capabilities.zoom.min || 1);
+        scannerZoom.max = String(capabilities.zoom.max || 4);
+        scannerZoom.step = String(capabilities.zoom.step || 0.1);
+        scannerZoom.value = String(capabilities.zoom.min || 1);
+        scannerZoomWrap.hidden = false;
+      }
+
+      function completeScannerResult(text) {
+        const input = activeScanInput;
+        if (!input || !text) return;
+        input.value = text;
+        if (input === entryPhone) validatePhoneNumber();
+        scanStatus.textContent = "Kode berhasil dipindai";
+        scanStatus.classList.add("success");
+        if (navigator.vibrate) navigator.vibrate(80);
+        stopScanner();
+        input.focus();
+        showNotice("Barcode berhasil dipindai. Periksa data sebelum menyimpan.", false);
+      }
+
+      let nativeScannerFrame = null;
+      async function startNativeBarcodeDetection(requestId) {
+        if (!("BarcodeDetector" in window)) return false;
+        try {
+          const formats = activeScanInput === entryIccd
+            ? ["code_128", "code_39", "ean_13", "ean_8", "upc_a", "upc_e", "itf"]
+            : ["qr_code", "code_128", "code_39", "ean_13", "ean_8", "upc_a", "upc_e", "itf", "pdf417", "aztec", "data_matrix"];
+          const detector = new window.BarcodeDetector({ formats: formats });
+          const detectLoop = async function () {
+            if (requestId !== scannerGeneration || scanner.hidden) return;
+            try {
+              if (scannerVideo.readyState >= 2) {
+                const codes = await detector.detect(scannerVideo);
+                if (codes.length) {
+                  completeScannerResult(codes[0].rawValue);
+                  return;
+                }
+              }
+            } catch (error) {
+              scanStatus.textContent = "Memindai...";
+            }
+            nativeScannerFrame = window.requestAnimationFrame(detectLoop);
+          };
+          nativeScannerFrame = window.requestAnimationFrame(detectLoop);
+          scanStatus.textContent = "Deteksi cepat aktif";
+          return true;
+        } catch (error) {
+          return false;
+        }
+      }
+
       async function toggleScannerTorch() {
         const videoTrack = cameraStream && cameraStream.getVideoTracks()[0];
         if (!videoTrack || typeof videoTrack.applyConstraints !== "function") {
@@ -157,6 +232,14 @@
         } finally {
           scannerTorchButton.disabled = false;
         }
+      }
+
+      async function switchScannerCamera() {
+        scannerFacingMode = scannerFacingMode === "environment" ? "user" : "environment";
+        const targetInput = activeScanInput;
+        const triggerButton = activeScanButton;
+        if (!targetInput) return;
+        await startScanner(targetInput, triggerButton);
       }
 
       async function requestScannerAutofocus(videoTrack, requestId) {
@@ -206,11 +289,6 @@
       async function startScanner(targetInput, triggerButton) {
         if (cameraStream) stopScanner();
         const requestId = ++scannerGeneration;
-        if (!window.ZXingBrowser || !window.ZXingBrowser.BrowserMultiFormatOneDReader ||
-            !window.ZXingBrowser.BrowserMultiFormatReader) {
-          showNotice("Pemindai barcode tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.", true);
-          return;
-        }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           showNotice("Kamera tidak tersedia. Buka halaman melalui HTTPS atau localhost, atau masukkan data secara manual.", true);
           return;
@@ -218,19 +296,15 @@
         try {
           activeScanInput = targetInput;
           activeScanButton = triggerButton;
-          const Reader = targetInput === entryIccd
-            ? window.ZXingBrowser.BrowserMultiFormatOneDReader
-            : window.ZXingBrowser.BrowserMultiFormatReader;
-          const readerOptions = targetInput === entryIccd
-            ? { delayBetweenScanAttempts: 100, delayBetweenScanSuccess: 100 }
-            : undefined;
-          barcodeReader = new Reader(undefined, readerOptions);
+          scanStatus.textContent = "Memuat kamera...";
+          scanStatus.classList.remove("success");
           const stream = await navigator.mediaDevices.getUserMedia({
             audio: false,
             video: {
-              facingMode: { ideal: "environment" },
-              width: { ideal: 1280 },
-              height: { ideal: 720 }
+              facingMode: { ideal: scannerFacingMode },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+              advanced: [{ focusMode: "continuous" }]
             }
           });
           if (requestId !== scannerGeneration) {
@@ -245,21 +319,31 @@
           await scannerVideo.play();
           stopScanButton.focus();
           configureScannerTorch();
+          configureScannerZoom();
           window.setTimeout(configureScannerTorch, 300);
+          window.setTimeout(configureScannerZoom, 300);
           window.setTimeout(configureScannerTorch, 1000);
           startScannerAutofocus(requestId, targetInput);
+          if (await startNativeBarcodeDetection(requestId)) return;
+          if (!window.ZXingBrowser || !window.ZXingBrowser.BrowserMultiFormatOneDReader ||
+              !window.ZXingBrowser.BrowserMultiFormatReader) {
+            stopScanner();
+            showNotice("Pemindai barcode tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.", true);
+            return;
+          }
+          const Reader = targetInput === entryIccd
+            ? window.ZXingBrowser.BrowserMultiFormatOneDReader
+            : window.ZXingBrowser.BrowserMultiFormatReader;
+          const readerOptions = targetInput === entryIccd
+            ? { delayBetweenScanAttempts: 100, delayBetweenScanSuccess: 100 }
+            : undefined;
+          barcodeReader = new Reader(undefined, readerOptions);
           const reader = barcodeReader;
           const controls = await reader.decodeFromStream(cameraStream, scannerVideo, function (result, error, controls) {
             if (requestId !== scannerGeneration) return;
             if (result) {
               scannerControls = controls;
-              const input = activeScanInput;
-              if (!input) return;
-              input.value = result.getText();
-              if (input === entryPhone) validatePhoneNumber();
-              stopScanner();
-              input.focus();
-              showNotice("Barcode berhasil dipindai. Periksa data sebelum menyimpan.", false);
+              completeScannerResult(result.getText());
               return;
             }
             const errorKind = error && typeof error.getKind === "function"
@@ -942,6 +1026,16 @@
       scanButton.addEventListener("click", function () { startScanner(entryPhone, scanButton); });
       iccdScanButton.addEventListener("click", function () { startScanner(entryIccd, iccdScanButton); });
       scannerTorchButton.addEventListener("click", toggleScannerTorch);
+      scannerSwitchButton.addEventListener("click", switchScannerCamera);
+      scannerZoom.addEventListener("input", async function () {
+        const videoTrack = cameraStream && cameraStream.getVideoTracks()[0];
+        if (!videoTrack || typeof videoTrack.applyConstraints !== "function") return;
+        try {
+          await videoTrack.applyConstraints({ advanced: [{ zoom: Number(scannerZoom.value) }] });
+        } catch (error) {
+          showNotice("Zoom kamera tidak dapat diatur pada perangkat ini.", true);
+        }
+      });
       scanner.addEventListener("click", function (event) {
         if (event.target === scanner) {
           stopScanner();

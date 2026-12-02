@@ -93,13 +93,30 @@
                 <h3 id="scanner-title">Scan barcode</h3>
                 <p>Arahkan barcode ke kamera untuk mengisi Nomor HP atau ICCD.</p>
               </div>
-              <button class="secondary-button scanner-torch" id="scanner-torch" type="button" aria-pressed="false" disabled>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l2 5-2 2v8l-3 3-3-3v-8L7 8l2-5Z"/><path d="M9 8h6"/></svg>
-                <span>Senter tidak tersedia</span>
-              </button>
+              <div class="scanner-tools">
+                <button class="secondary-button scanner-tool" id="scanner-switch" type="button" title="Ganti kamera">Ganti kamera</button>
+                <button class="secondary-button scanner-torch" id="scanner-torch" type="button" aria-pressed="false" disabled>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l2 5-2 2v8l-3 3-3-3v-8L7 8l2-5Z"/><path d="M9 8h6"/></svg>
+                  <span>Senter tidak tersedia</span>
+                </button>
+              </div>
             </div>
-            <video id="scanner-video" playsinline muted aria-label="Tampilan kamera untuk memindai barcode"></video>
-            <p class="scanner-hint">Fokus otomatis dicoba setiap 2 detik.</p>
+            <div class="scanner-viewport">
+              <video id="scanner-video" playsinline muted autoplay aria-label="Tampilan kamera untuk memindai barcode"></video>
+              <div class="scan-frame" aria-hidden="true">
+                <span class="scan-corner scan-corner-tl"></span>
+                <span class="scan-corner scan-corner-tr"></span>
+                <span class="scan-corner scan-corner-bl"></span>
+                <span class="scan-corner scan-corner-br"></span>
+                <span class="scan-line"></span>
+              </div>
+              <div class="scan-status" id="scan-status" role="status">Mencari barcode...</div>
+            </div>
+            <div class="scanner-zoom" id="scanner-zoom-wrap" hidden>
+              <span>Zoom</span>
+              <input id="scanner-zoom" type="range" min="1" max="4" step="0.1" value="1" aria-label="Zoom kamera">
+            </div>
+            <p class="scanner-hint">Letakkan barcode di dalam kotak. Pindai otomatis aktif.</p>
             <button class="secondary-button scanner-close" id="stop-scan" type="button">Tutup kamera</button>
           </div>
         </div>
