@@ -30,6 +30,7 @@
       const confirmDeleteButton = document.getElementById("confirm-delete");
       const scanner = document.getElementById("scanner");
       const scannerVideo = document.getElementById("scanner-video");
+      const scannerOverlay = document.getElementById("scanner-overlay");
       const scannerTorchButton = document.getElementById("scanner-torch");
       const scannerSwitchButton = document.getElementById("scanner-switch");
       const scannerZoom = document.getElementById("scanner-zoom");
@@ -81,6 +82,12 @@
       function stopScanner() {
         const shouldRestoreFocus = !scanner.hidden;
         scannerGeneration += 1;
+        if (overlayFrame) {
+          window.cancelAnimationFrame(overlayFrame);
+          overlayFrame = null;
+        }
+        clearScannerOverlay();
+        window.removeEventListener("resize", syncScannerOverlaySize);
         if (nativeScannerFrame) {
           window.cancelAnimationFrame(nativeScannerFrame);
           nativeScannerFrame = null;
@@ -187,9 +194,47 @@
       let nativeScannerFrame = null;
       let wasmScannerFrame = null;
       let wasmCanvas = null;
+      let overlayFrame = null;
+
+      function clearScannerOverlay() {
+        if (!scannerOverlay) return;
+        const context = scannerOverlay.getContext("2d");
+        if (context) context.clearRect(0, 0, scannerOverlay.width, scannerOverlay.height);
+      }
+
+      function drawScannerBoundingBox(corners) {
+        if (!scannerOverlay || !corners || corners.length < 2) return;
+        const scaleX = scannerOverlay.width / Math.max(scannerVideo.videoWidth, 1);
+        const scaleY = scannerOverlay.height / Math.max(scannerVideo.videoHeight, 1);
+        const context = scannerOverlay.getContext("2d");
+        if (!context) return;
+        context.clearRect(0, 0, scannerOverlay.width, scannerOverlay.height);
+        context.save();
+        context.strokeStyle = "#82d5a7";
+        context.lineWidth = Math.max(3, scannerOverlay.width * 0.006);
+        context.fillStyle = "rgba(130, 213, 167, 0.12)";
+        context.beginPath();
+        corners.forEach(function (point, index) {
+          const x = point.x * scaleX;
+          const y = point.y * scaleY;
+          if (index === 0) context.moveTo(x, y);
+          else context.lineTo(x, y);
+        });
+        context.closePath();
+        context.fill();
+        context.stroke();
+        context.restore();
+      }
+
+      function syncScannerOverlaySize() {
+        if (!scannerOverlay || !scannerVideo.videoWidth || !scannerVideo.videoHeight) return;
+        const bounds = scannerVideo.getBoundingClientRect();
+        scannerOverlay.width = bounds.width;
+        scannerOverlay.height = bounds.height;
+      }
       function getScannerFormats() {
         const nativeFormats = activeScanInput === entryIccd
-          ? ["ean_8", "ean_13", "upc_a", "upc_e", "code_128", "code_93", "code_39", "codabar", "itf"]
+          ? ["ean_8", "ean_13", "upc_a", "upc_e", "code_128"]
           : ["qr_code", "pdf417", "data_matrix"];
 
         let zxingFormats = [];
@@ -204,11 +249,7 @@
                 BarcodeFormat.EAN_13,
                 BarcodeFormat.UPC_A,
                 BarcodeFormat.UPC_E,
-                BarcodeFormat.CODE_128,
-                BarcodeFormat.CODE_93,
-                BarcodeFormat.CODE_39,
-                BarcodeFormat.CODABAR,
-                BarcodeFormat.ITF
+                BarcodeFormat.CODE_128
               ]
             : [
                 BarcodeFormat.QR_CODE,
@@ -241,6 +282,7 @@
               if (scannerVideo.readyState >= 2) {
                 const codes = await detector.detect(scannerVideo);
                 if (codes.length) {
+                  if (codes[0].cornerPoints) drawScannerBoundingBox(codes[0].cornerPoints);
                   completeScannerResult(codes[0].rawValue);
                   return;
                 }
@@ -282,7 +324,7 @@
             context.drawImage(scannerVideo, 0, 0, width, height);
             const imageData = context.getImageData(0, 0, width, height);
             const formats = activeScanInput === entryIccd
-              ? ["EAN-8", "EAN-13", "UPC-A", "UPC-E", "Code128", "Code93", "Code39", "Code39Ext", "Codabar", "ITF"]
+              ? ["EAN-8", "EAN-13", "UPC-A", "UPC-E", "Code128"]
               : ["QRCode", "PDF417", "DataMatrix"];
             const results = await window.ZXingWASM.readBarcodes(imageData, {
               formats: formats,
@@ -290,6 +332,15 @@
               maxNumberOfSymbols: 1
             });
             if (results.length) {
+              if (results[0].position) {
+                const position = results[0].position;
+                drawScannerBoundingBox([
+                  position.topLeft,
+                  position.topRight,
+                  position.bottomRight,
+                  position.bottomLeft
+                ]);
+              }
               completeScannerResult(results[0].text);
               return;
             }
@@ -390,7 +441,7 @@
           activeScanInput = targetInput;
           activeScanButton = triggerButton;
           scannerDescription.textContent = targetInput === entryIccd
-            ? "ICCD — 1D: EAN-8/13, UPC-A/E, Code 128/93/39 (Extended), Codabar dan Industrial/ITF-25."
+            ? "ICCD — 1D: EAN-13, EAN-8, UPC-A/E dan Code 128."
             : "Nomor HP — 2D: QR Code, PDF417 atau Data Matrix.";
           scanStatus.textContent = "Memuat kamera...";
           scanStatus.classList.remove("success");
@@ -413,6 +464,8 @@
           scanner.hidden = false;
           document.body.classList.add("camera-open");
           await scannerVideo.play();
+          syncScannerOverlaySize();
+          window.addEventListener("resize", syncScannerOverlaySize);
           stopScanButton.focus();
           configureScannerTorch();
           configureScannerZoom();
@@ -420,8 +473,8 @@
           window.setTimeout(configureScannerZoom, 300);
           window.setTimeout(configureScannerTorch, 1000);
           startScannerAutofocus(requestId, targetInput);
-          if (await startNativeBarcodeDetection(requestId)) return;
           if (await startWasmBarcodeDetection(requestId)) return;
+          if (await startNativeBarcodeDetection(requestId)) return;
           if (!window.ZXingBrowser || !window.ZXingBrowser.BrowserMultiFormatOneDReader ||
               !window.ZXingBrowser.BrowserMultiFormatReader) {
             stopScanner();
