@@ -184,6 +184,11 @@
     .scanner-torch { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; padding: 8px 10px; font-size: 12px; }
     .scanner-torch svg { width: 16px; height: 16px; }
     .scanner-torch:disabled { cursor: not-allowed; opacity: .6; }
+    .scanner-torch[aria-pressed="true"] {
+      color: #fff;
+      background: #b58b20;
+      border-color: #b58b20;
+    }
     .scanner video { display: block; width: 100%; max-height: min(62vh, 500px); aspect-ratio: 4 / 3; object-fit: cover; background: #17231d; border-radius: 10px; }
     .scanner-hint { margin: 10px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
     .scanner-close { margin-top: 16px; }

@@ -93,8 +93,9 @@
         scanner.hidden = true;
         document.body.classList.remove("camera-open");
         barcodeReader = null;
-        scannerTorchEnabled = false;
-        scannerTorchButton.setAttribute("aria-pressed", "false");
+        if (!scannerTorchEnabled) {
+          scannerTorchButton.setAttribute("aria-pressed", "false");
+        }
         scannerTorchButton.disabled = true;
         scannerTorchButton.querySelector("span").textContent = "Senter tidak tersedia";
         activeScanInput = null;
@@ -112,15 +113,26 @@
 
       function configureScannerTorch() {
         const videoTrack = cameraStream && cameraStream.getVideoTracks()[0];
-        const capabilities = videoTrack && typeof videoTrack.getCapabilities === "function"
-          ? videoTrack.getCapabilities()
-          : {};
-        scannerTorchEnabled = false;
-        scannerTorchButton.setAttribute("aria-pressed", "false");
+        if (!videoTrack || videoTrack.readyState !== "live") {
+          scannerTorchButton.disabled = true;
+          scannerTorchButton.querySelector("span").textContent = "Senter tidak tersedia";
+          return;
+        }
+        let capabilities = {};
+        try {
+          capabilities = typeof videoTrack.getCapabilities === "function"
+            ? videoTrack.getCapabilities()
+            : {};
+        } catch (error) {
+          capabilities = {};
+        }
+        if (!scannerTorchEnabled) {
+          scannerTorchButton.setAttribute("aria-pressed", "false");
+        }
         scannerTorchButton.disabled = !capabilities.torch;
-        scannerTorchButton.querySelector("span").textContent = capabilities.torch
-          ? "Senter mati"
-          : "Senter tidak tersedia";
+        scannerTorchButton.querySelector("span").textContent = !capabilities.torch
+          ? "Senter tidak tersedia"
+          : scannerTorchEnabled ? "Senter hidup" : "Senter mati";
       }
 
       async function toggleScannerTorch() {
@@ -130,6 +142,7 @@
           return;
         }
         const enabled = !scannerTorchEnabled;
+        scannerTorchButton.disabled = true;
         try {
           await videoTrack.applyConstraints({ advanced: [{ torch: enabled }] });
           scannerTorchEnabled = enabled;
@@ -138,6 +151,11 @@
         } catch (error) {
           showNotice("Senter kamera tidak dapat " + (enabled ? "dinyalakan" : "dimatikan") +
             ": " + error.message, true);
+          scannerTorchEnabled = false;
+          scannerTorchButton.setAttribute("aria-pressed", "false");
+          scannerTorchButton.querySelector("span").textContent = "Senter mati";
+        } finally {
+          scannerTorchButton.disabled = false;
         }
       }
 
@@ -207,7 +225,14 @@
             ? { delayBetweenScanAttempts: 100, delayBetweenScanSuccess: 100 }
             : undefined;
           barcodeReader = new Reader(undefined, readerOptions);
-          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              facingMode: { ideal: "environment" },
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            }
+          });
           if (requestId !== scannerGeneration) {
             stream.getTracks().forEach(function (track) { track.stop(); });
             return;
@@ -219,6 +244,9 @@
           document.body.classList.add("camera-open");
           await scannerVideo.play();
           stopScanButton.focus();
+          configureScannerTorch();
+          window.setTimeout(configureScannerTorch, 300);
+          window.setTimeout(configureScannerTorch, 1000);
           startScannerAutofocus(requestId, targetInput);
           const reader = barcodeReader;
           const controls = await reader.decodeFromStream(cameraStream, scannerVideo, function (result, error, controls) {
